@@ -10,8 +10,10 @@ const TIPO_COLORS = {
   practica: '#7c3aed',
 };
 
+const PLACEHOLDER_DEFAULT = 'Escribe tu duda, una comparación o pide un caso práctico...';
+
 const state = {
-  // nodo: { id, num, parentId, titulo, etiqueta, resumenNodo, intencion, consulta, proveedor, motivoFallback, bloques, sugerencias, pasoActivo, practicaRespuesta, actualizaciones }
+  // nodo: { id, num, parentId, titulo, etiqueta, resumenNodo, intencion, capas, consulta, respuestaBreve, practicaCorrecta, proveedor, motivoFallback, bloques, sugerencias, pasoActivo, practicaRespuesta, actualizaciones }
   nodos: [],
   nextNum: 1,
   nodoActivoId: null,
@@ -19,9 +21,11 @@ const state = {
   vistaGrafo: 'arbol', // 'arbol' | 'mapa'
   mapaModalAbierto: false,
   cargando: false,
+  preguntaEnCurso: '',
   panelWidth: null,
   miniMap: { tx: 16, ty: 16, scale: 0.72 },
   fullMap: { tx: 40, ty: 40, scale: 1 },
+  temasVistos: [], // memoria invisible de la sesión
 };
 
 const els = {
@@ -81,6 +85,74 @@ function normalizarClave(str) {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+function registrarTemaVisto(titulo) {
+  const limpio = String(titulo || '').trim();
+  if (!limpio) return;
+  if (!state.temasVistos.includes(limpio)) {
+    state.temasVistos.push(limpio);
+    if (state.temasVistos.length > 15) state.temasVistos.shift();
+  }
+}
+
+function derivarCapasDeBloques(bloques = []) {
+  const list = Array.isArray(bloques) ? bloques : [];
+  return {
+    teoria: list.some((b) => b?.tipo === 'concepto'),
+    explorar: list.some((b) => b?.tipo === 'escena' || b?.tipo === 'comparacion' || b?.tipo === 'secuencia'),
+    practica: list.some((b) => b?.tipo === 'practica'),
+  };
+}
+
+function resumirBloquesTexto(bloques = []) {
+  const partes = [];
+  for (const b of bloques || []) {
+    if (b.tipo === 'concepto' && b.texto) {
+      partes.push(String(b.texto).replace(/\s+/g, ' ').trim());
+    } else if (b.tipo === 'practica' && b.pregunta) {
+      const cartas = [
+        b.cartasA?.length ? `Mano A [${b.cartasA.join(' ')}]` : '',
+        b.cartasB?.length ? `Mano B [${b.cartasB.join(' ')}]` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      partes.push(`Pregunta: ${String(b.pregunta).replace(/\s+/g, ' ').trim()}${cartas ? ` (${cartas})` : ''}`);
+    } else if (b.tipo === 'comparacion') {
+      const izq = b.izquierda?.cartas?.length ? `${b.izquierda.etiqueta || 'A'} [${b.izquierda.cartas.join(' ')}]` : '';
+      const der = b.derecha?.cartas?.length ? `${b.derecha.etiqueta || 'B'} [${b.derecha.cartas.join(' ')}]` : '';
+      partes.push([izq && der ? `Comparación: ${izq} vs ${der}` : '', b.conclusion || ''].filter(Boolean).join('. '));
+    } else if (b.tipo === 'secuencia' && b.conclusion) {
+      partes.push(String(b.conclusion).replace(/\s+/g, ' ').trim());
+    } else if (b.tipo === 'escena') {
+      const cartas = b.cartas?.length ? `Escena [${b.cartas.join(' ')}]` : '';
+      partes.push([cartas, b.nota || ''].filter(Boolean).join('. '));
+    }
+  }
+  const unido = partes.join(' | ');
+  return unido.length > 420 ? `${unido.slice(0, 417)}...` : unido;
+}
+
+function rutaDelNodo(nodoId, maxItems = 8) {
+  const porId = new Map(state.nodos.map((n) => [n.id, n]));
+  const vistos = new Set();
+  const camino = [];
+  let cur = nodoId ? porId.get(nodoId) : null;
+  while (cur && !vistos.has(cur.id)) {
+    vistos.add(cur.id);
+    camino.push(cur);
+    cur = cur.parentId ? porId.get(cur.parentId) : null;
+  }
+  camino.reverse();
+  return camino.slice(-maxItems).map((n) => ({
+    num: n.num,
+    titulo: n.titulo,
+    intencion: n.intencion,
+    capas: n.capas || derivarCapasDeBloques(n.bloques),
+    consulta: n.consulta || '',
+    respuestaBreve: n.respuestaBreve || '',
+    practicaCorrecta: typeof n.practicaCorrecta === 'boolean' ? n.practicaCorrecta : null,
+  }));
 }
 
 function colorDeTipo(etiqueta) {
@@ -159,7 +231,7 @@ function calcularEstructuraArbol() {
   raices.forEach((r, idx) => visitar(r, 0, idx));
 
   const rowIdxPorId = new Map(rows.map((r, idx) => [r.nodo.id, idx]));
-  const ocupados = new Map(); // lane -> Array<[lo, hi]>
+  const ocupados = new Map();
 
   const carrilLibre = (lane, lo, hi) => {
     const arr = ocupados.get(lane) || [];
@@ -221,7 +293,7 @@ function calcularEstructuraArbol() {
  * ========================================================= */
 let treeResizeObserver = null;
 
-function dibujarConectoresArbol(wrapEl, svgEl, rows, edges, laneStep, laneOffset) {
+function dibujarConectoresArbol(wrapEl, svgEl, rows, edges) {
   const wrapRect = wrapEl.getBoundingClientRect();
   const h = Math.max(wrapEl.scrollHeight, wrapRect.height);
   const w = Math.max(wrapEl.scrollWidth, wrapRect.width);
@@ -306,20 +378,15 @@ function renderVistaArbol() {
       if (isActive) cardClasses.push('activo');
       if (n.actualizaciones > 0) cardClasses.push('mutado');
 
-      const divider = r.esNuevaRaiz
-        ? `<div class="tree-root-divider">Tema independiente</div>`
-        : '';
-
+      const divider = r.esNuevaRaiz ? `<div class="tree-root-divider">Tema independiente</div>` : '';
       const branchPill =
         r.isFork && r.parentNum != null
           ? `<span class="nodo-parent-pill" style="--lane-color:${laneColor}">↳ de #${r.parentNum}</span>`
           : '';
-
       const forkCountPill =
         r.cantHijos > 1
           ? `<span class="nodo-parent-pill" style="--lane-color:${laneColor}" title="Tiene ${r.cantHijos} salidas">${r.cantHijos} ramas</span>`
           : '';
-
       const updBadge = n.actualizaciones > 0 ? `<em class="nodo-tag-upd">×${n.actualizaciones + 1}</em>` : '';
 
       return `
@@ -397,12 +464,12 @@ function renderVistaArbol() {
     });
   });
 
-  requestAnimationFrame(() => dibujarConectoresArbol(wrapEl, svgEl, rows, edges, laneStep, laneOffset));
+  requestAnimationFrame(() => dibujarConectoresArbol(wrapEl, svgEl, rows, edges));
 
   if (treeResizeObserver) treeResizeObserver.disconnect();
   treeResizeObserver = new ResizeObserver(() => {
     if (wrapEl.isConnected && svgEl.isConnected) {
-      dibujarConectoresArbol(wrapEl, svgEl, rows, edges, laneStep, laneOffset);
+      dibujarConectoresArbol(wrapEl, svgEl, rows, edges);
     }
   });
   treeResizeObserver.observe(wrapEl);
@@ -488,7 +555,14 @@ function calcularLayoutMapa2D() {
       const cPos = posMap.get(n.id);
       const ch = hijos.get(n.parentId) || [];
       const childOrder = ch.findIndex((x) => x.id === n.id);
-      edges.push({ fromId: n.parentId, toId: n.id, pPos, cPos, color: LANE_COLORS[childOrder % LANE_COLORS.length], parentNum: pNode.num });
+      edges.push({
+        fromId: n.parentId,
+        toId: n.id,
+        pPos,
+        cPos,
+        color: LANE_COLORS[childOrder % LANE_COLORS.length],
+        parentNum: pNode.num,
+      });
     }
   }
 
@@ -565,10 +639,7 @@ function renderMapaEn(viewportEl, stageEl, viewState, autoFit = false) {
 
       const parent = n.parentId && porId.has(n.parentId) ? porId.get(n.parentId) : null;
       const updBadge = n.actualizaciones > 0 ? `<em class="nodo-tag-upd">×${n.actualizaciones + 1}</em>` : '';
-      const branchMeta =
-        pos.cantHijos > 1
-          ? `<span class="map-node-branch">${pos.cantHijos} ramas</span>`
-          : '';
+      const branchMeta = pos.cantHijos > 1 ? `<span class="map-node-branch">${pos.cantHijos} ramas</span>` : '';
 
       return `
         <div
@@ -745,8 +816,7 @@ function alternarNuevaRaiz(forzar = null) {
     els.input.placeholder = 'Escribe un tema nuevo independiente (iniciará una nueva raíz)...';
     els.input.focus();
   } else {
-    els.input.placeholder =
-      'Escribe cualquier duda, comparación o variación: «¿por qué gana un trío?», «dame otro ejemplo», «¿qué pasa si cambio 3 cartas?»...';
+    els.input.placeholder = PLACEHOLDER_DEFAULT;
   }
   render(false);
 }
@@ -765,6 +835,21 @@ function cerrarModalMapa() {
 /* =========================================================
  * Render del lienzo principal y bloques
  * ========================================================= */
+function renderParrafosTexto(texto) {
+  const parrafos = String(texto || '')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (!parrafos.length) return '';
+  return parrafos
+    .map((p) => {
+      const html = escapeHtml(p).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      return `<p class="bloque-texto">${html}</p>`;
+    })
+    .join('');
+}
+
+
 function renderCarta(cartaStr, opts = {}) {
   const {
     mini = false,
@@ -839,7 +924,7 @@ function renderBienvenida() {
         Escribe cualquier pregunta o situación en la barra de abajo. El lienzo se reorganiza según lo que necesites ver, y tu recorrido crece a la izquierda en modo <strong>Árbol</strong> o <strong>Mapa</strong>.
       </p>
       <div class="welcome-grid">
-        <button class="welcome-chip" data-prompt="Nunca he jugado, empieza por lo básico">
+        <button class="welcome-chip" data-prompt="Nunca he jugado, ¿de qué trata Five Card Draw?">
           <span>Empezar</span>
           Nunca he jugado, ¿de qué trata Five Card Draw?
         </button>
@@ -871,7 +956,7 @@ function renderBloque(bloque, bloqueIdx, nodo) {
         <div class="bloque-head">
           <h2 class="bloque-titulo">${escapeHtml(bloque.titulo)}</h2>
         </div>
-        <p class="bloque-texto">${escapeHtml(bloque.texto)}</p>
+        ${renderParrafosTexto(bloque.texto)}
         ${bloque.clave ? `<div class="idea-clave">${escapeHtml(bloque.clave)}</div>` : ''}
       </article>
     `;
@@ -968,29 +1053,51 @@ function renderBloque(bloque, bloqueIdx, nodo) {
 
   if (bloque.tipo === 'practica') {
     const sel = nodo.practicaRespuesta;
+    const tieneCartasA = Array.isArray(bloque.cartasA) && bloque.cartasA.length > 0;
+    const tieneCartasB = Array.isArray(bloque.cartasB) && bloque.cartasB.length > 0;
+    const hayCartas = tieneCartasA || tieneCartasB;
+    const gridStyle = tieneCartasA && tieneCartasB ? '' : ' style="grid-template-columns:1fr;"';
+
+    const cartasHtml = hayCartas
+      ? `
+        <div class="comp-grid"${gridStyle}>
+          ${
+            tieneCartasA
+              ? `<div class="comp-col">
+                   <div class="comp-label">${escapeHtml(bloque.labelA || 'Mano A')}</div>
+                   ${renderCartasRow(bloque.cartasA)}
+                 </div>`
+              : ''
+          }
+          ${
+            tieneCartasB
+              ? `<div class="comp-col">
+                   <div class="comp-label">${escapeHtml(bloque.labelB || 'Mano B')}</div>
+                   ${renderCartasRow(bloque.cartasB)}
+                 </div>`
+              : ''
+          }
+        </div>
+      `
+      : '';
+
     return `
       <article class="bloque">
         <div class="bloque-head">
-          <h2 class="bloque-titulo">${escapeHtml(bloque.titulo || 'Práctica bajo demanda')}</h2>
+          <h2 class="bloque-titulo">${escapeHtml(bloque.titulo || 'Comprobación rápida')}</h2>
         </div>
         <p class="practica-pregunta">${escapeHtml(bloque.pregunta)}</p>
-        <div class="comp-grid">
-          <div class="comp-col">
-            <div class="comp-label">${escapeHtml(bloque.labelA || 'Mano A')}</div>
-            ${renderCartasRow(bloque.cartasA || [])}
-          </div>
-          <div class="comp-col">
-            <div class="comp-label">${escapeHtml(bloque.labelB || 'Mano B')}</div>
-            ${renderCartasRow(bloque.cartasB || [])}
-          </div>
-        </div>
+        ${cartasHtml}
         <div class="practica-opciones">
           ${(bloque.opciones || [])
             .map((op, idx) => {
               let cls = 'btn-opcion';
               if (typeof sel === 'number') {
-                if (idx === bloque.indiceCorrecto) cls += ' correcta';
-                else if (idx === sel) cls += ' incorrecta';
+                if (typeof bloque.indiceCorrecto === 'number' && idx === bloque.indiceCorrecto) {
+                  cls += ' correcta';
+                } else if (idx === sel) {
+                  cls += ' incorrecta';
+                }
               }
               return `<button type="button" class="${cls}" data-opcion-idx="${idx}">${escapeHtml(op)}</button>`;
             })
@@ -1014,6 +1121,7 @@ function renderContextBar() {
     els.contextBar.classList.add('oculto');
     return;
   }
+
   els.contextBar.classList.remove('oculto');
   if (state.modoNuevaRaiz) {
     els.contextBar.classList.add('modo-raiz');
@@ -1043,14 +1151,97 @@ function renderSugerencias(lista) {
   });
 }
 
+function getThinkingLabel(pregunta = '') {
+  const t = String(pregunta).toLowerCase();
+  if (/(compar|vs|mejor|gana)/.test(t)) return 'Comparando manos y reglas...';
+  if (/(practic|reto|caso|pregunta|prueba)/.test(t)) return 'Preparando un caso práctico...';
+  if (/(cambi|descart)/.test(t)) return 'Evaluando qué cartas conviene cambiar...';
+  if (/(simple|fácil|resum)/.test(t)) return 'Simplificando la explicación...';
+  return 'Preparando tu respuesta...';
+}
+
+function setCanvasLoading(isLoading, texto = 'Analizando tu pregunta...') {
+  let bar = document.getElementById('ai-thinking-bar');
+  if (isLoading) {
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'ai-thinking-bar';
+      bar.className = 'ai-thinking-bar';
+      els.canvas.parentNode.insertBefore(bar, els.canvas);
+    }
+    bar.innerHTML = `<span class="ai-spinner"></span><span>${escapeHtml(texto)}</span>`;
+    els.canvas.classList.add('is-loading');
+  } else {
+    els.canvas.classList.remove('is-loading');
+    if (bar) bar.remove();
+  }
+}
+
+function attachQuickActions(cardEl, nodo) {
+  if (!cardEl || !nodo || cardEl.querySelector('.block-quick-actions')) return;
+  const capas = nodo.capas || derivarCapasDeBloques(nodo.bloques);
+  const titulo =
+    String(nodo.titulo || 'este tema')
+      .replace(/^(pr[aá]ctica|explicaci[oó]n)\s*:\s*/i, '')
+      .trim() || 'este tema';
+
+  let actions;
+  if (capas.practica) {
+    const yaRespondio = typeof nodo.practicaRespuesta === 'number';
+    actions = [
+      { label: 'Más simple', prompt: `Explícame "${titulo}" de forma más simple` },
+      { label: 'Otro caso', prompt: `Dame otro caso de práctica sobre "${titulo}"` },
+      yaRespondio
+        ? { label: '¿Por qué?', prompt: 'Explícame por qué esa respuesta es correcta o incorrecta' }
+        : { label: 'Repasar la regla', prompt: `Explícame la teoría de "${titulo}" en texto` },
+    ];
+  } else if (capas.explorar) {
+    actions = [
+      { label: 'Más simple', prompt: `Explícame "${titulo}" de forma más simple` },
+      { label: 'Otro ejemplo', prompt: `Dame otro ejemplo diferente sobre "${titulo}"` },
+      { label: 'Practicar esto', prompt: `Ponme un caso práctico sobre "${titulo}"` },
+    ];
+  } else {
+    actions = [
+      { label: 'Más simple', prompt: `Explícame "${titulo}" de forma más simple` },
+      { label: 'Ver caso paso a paso', prompt: `Dame un ejemplo concreto y sencillo sobre "${titulo}"` },
+      { label: 'Practicar esto', prompt: `Ponme un caso práctico sobre "${titulo}"` },
+    ];
+  }
+
+
+  const row = document.createElement('div');
+  row.className = 'block-quick-actions';
+
+  actions.forEach(({ label, prompt }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quick-action-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', () => enviarMensaje(prompt));
+    row.appendChild(btn);
+  });
+
+  cardEl.appendChild(row);
+}
+
+function markBlocksAsMutated() {
+  els.canvas.querySelectorAll('.bloque').forEach((el) => {
+    el.classList.remove('is-mutated');
+    void el.offsetWidth;
+    el.classList.add('is-mutated');
+  });
+}
+
 function render(autoFitMapa = false) {
   renderGrafo(autoFitMapa);
   renderContextBar();
 
   if (state.cargando) {
-    els.canvas.innerHTML = `<div class="loading-card">Componiendo el espacio visual...</div>`;
+    setCanvasLoading(true, getThinkingLabel(state.preguntaEnCurso));
     return;
   }
+  setCanvasLoading(false);
 
   const actual = nodoActivo();
   if (!actual) {
@@ -1074,6 +1265,11 @@ function render(autoFitMapa = false) {
   const bloquesHtml = (actual.bloques || []).map((b, i) => renderBloque(b, i, actual)).join('');
   els.canvas.innerHTML = `${echoHtml}<div class="canvas-stack">${bloquesHtml}</div>`;
   renderSugerencias(actual.sugerencias);
+
+  const bloqueEls = els.canvas.querySelectorAll('.bloque');
+  if (bloqueEls.length > 0) {
+    attachQuickActions(bloqueEls[bloqueEls.length - 1], actual);
+  }
 
   // Interacción con cartas en escena
   els.canvas.querySelectorAll('[data-bloque-idx][data-carta-idx]').forEach((cardEl) => {
@@ -1102,8 +1298,7 @@ function render(autoFitMapa = false) {
     els.canvas.querySelectorAll('[data-seq-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const cur = typeof actual.pasoActivo === 'number' ? actual.pasoActivo : 0;
-        actual.pasoActivo =
-          btn.dataset.seqNav === 'next' ? Math.min(cur + 1, max) : Math.max(cur - 1, 0);
+        actual.pasoActivo = btn.dataset.seqNav === 'next' ? Math.min(cur + 1, max) : Math.max(cur - 1, 0);
         render(false);
       });
     });
@@ -1115,10 +1310,32 @@ function render(autoFitMapa = false) {
     });
   }
 
-  // Controles de práctica
+  // Controles de práctica: guarda el resultado en el nodo para el contexto del siguiente turno
+  const practicaBlock = (actual.bloques || []).find((b) => b.tipo === 'practica');
   els.canvas.querySelectorAll('[data-opcion-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      actual.practicaRespuesta = Number(btn.dataset.opcionIdx);
+      const elegida = Number(btn.dataset.opcionIdx);
+      actual.practicaRespuesta = elegida;
+      if (practicaBlock) {
+        const opcionTexto = practicaBlock.opciones?.[elegida] || '';
+        const esCorrecta =
+          typeof practicaBlock.indiceCorrecto === 'number' ? elegida === practicaBlock.indiceCorrecto : null;
+        actual.practicaCorrecta = esCorrecta;
+        const estadoTxt = esCorrecta === null ? 'respondida' : esCorrecta ? 'acertó' : 'falló';
+        const detalleCartas = [
+          practicaBlock.cartasA?.length ? `Mano A [${practicaBlock.cartasA.join(' ')}]` : '',
+          practicaBlock.cartasB?.length ? `Mano B [${practicaBlock.cartasB.join(' ')}]` : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
+        const correctaTxt =
+          typeof practicaBlock.indiceCorrecto === 'number'
+            ? ` | Correcta: «${practicaBlock.opciones?.[practicaBlock.indiceCorrecto] || ''}»`
+            : '';
+        actual.respuestaBreve = `Pregunta: ${practicaBlock.pregunta}${
+          detalleCartas ? ` (${detalleCartas})` : ''
+        } | El usuario eligió «${opcionTexto}» (${estadoTxt})${correctaTxt}.`;
+      }
       render(false);
     });
   });
@@ -1137,14 +1354,24 @@ function renderGuiaManos() {
 }
 
 function esVariacionLocal(mensaje) {
-  return /(otro ejemplo|otro caso|otra pregunta|otro reto|otra vez|ejemplo distinto|nuevo ejemplo|otra pr[aá]ctica|m[aá]s simple|c[aá]mbialo|cambia el ejemplo|mismo tema)/i.test(mensaje);
+  return /(otro ejemplo|otro caso|otra vez|ejemplo distinto|nuevo ejemplo|otra pr[aá]ctica|m[aá]s simple|c[aá]mbialo|cambia el ejemplo|mismo tema|en otras palabras)/i.test(
+    mensaje
+  );
 }
 
-function actualizarIndicador(proveedor) {
+function ajustarAlturaInput() {
+  els.input.style.height = 'auto';
+  const next = Math.min(110, Math.max(42, els.input.scrollHeight));
+  els.input.style.height = `${next}px`;
+  els.input.style.overflowY = els.input.scrollHeight > 110 ? 'auto' : 'hidden';
+}
+
+function actualizarIndicador(proveedor, model = null) {
   if (proveedor === 'gemini') els.modoIndicador.textContent = 'IA · Gemini';
   else if (proveedor === 'openai') els.modoIndicador.textContent = 'IA · OpenAI';
   else if (proveedor === 'ollama') els.modoIndicador.textContent = 'IA · Ollama';
   else els.modoIndicador.textContent = 'Respaldo local';
+  els.modoIndicador.title = model ? `Modelo activo: ${model}` : '';
 }
 
 async function enviarMensaje(textoRaw) {
@@ -1152,37 +1379,55 @@ async function enviarMensaje(textoRaw) {
   if (!mensaje || state.cargando) return;
 
   els.input.value = '';
+  ajustarAlturaInput();
   els.btnEnviar.disabled = true;
   state.cargando = true;
+  state.preguntaEnCurso = mensaje;
   render(false);
 
   const actualPrevio = nodoActivo();
   const crearComoRaiz = state.modoNuevaRaiz;
-  const { proveedor, motivoFallback, data } = await interpretarEntrada({
+  const rutaActiva = crearComoRaiz || !actualPrevio ? [] : rutaDelNodo(actualPrevio.id);
+
+  const { proveedor, model, motivoFallback, data } = await interpretarEntrada({
     mensaje,
     nodoActivo: crearComoRaiz ? null : actualPrevio,
-    historial: state.nodos,
+    rutaActiva,
+    temasVistos: state.temasVistos,
   });
 
-  actualizarIndicador(proveedor);
+  actualizarIndicador(proveedor, model);
+  if (proveedor === 'local' && motivoFallback) {
+    console.warn('[PokerIA] Usando respaldo local:', motivoFallback);
+  }
 
+  const bloquesFinales = Array.isArray(data.bloques) ? data.bloques : [];
+  const capasFinales = derivarCapasDeBloques(bloquesFinales);
+  const mismaIntencion = !data.intencion || !actualPrevio?.intencion || data.intencion === actualPrevio.intencion;
   const debeActualizar =
     !crearComoRaiz &&
     Boolean(actualPrevio) &&
+    mismaIntencion &&
     (data.accionNodo === 'actualizar' || esVariacionLocal(mensaje));
 
   if (debeActualizar) {
     actualPrevio.titulo = data.titulo || actualPrevio.titulo;
+    actualPrevio.etiqueta = data.etiqueta || actualPrevio.etiqueta;
     actualPrevio.resumenNodo = data.resumenNodo || actualPrevio.resumenNodo;
-    actualPrevio.bloques = Array.isArray(data.bloques) ? data.bloques : actualPrevio.bloques;
+    actualPrevio.intencion = data.intencion || actualPrevio.intencion;
+    actualPrevio.capas = capasFinales;
+    actualPrevio.bloques = bloquesFinales;
     actualPrevio.sugerencias = Array.isArray(data.sugerencias) ? data.sugerencias : actualPrevio.sugerencias;
     actualPrevio.consulta = mensaje;
+    actualPrevio.respuestaBreve = resumirBloquesTexto(bloquesFinales);
+    actualPrevio.practicaCorrecta = null;
     actualPrevio.proveedor = proveedor;
     actualPrevio.motivoFallback = motivoFallback || null;
     actualPrevio.pasoActivo = 0;
     actualPrevio.practicaRespuesta = null;
     actualPrevio.actualizaciones = (actualPrevio.actualizaciones || 0) + 1;
     state.nodoActivoId = actualPrevio.id;
+    registrarTemaVisto(actualPrevio.titulo);
   } else {
     const nuevoId = `n-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const nuevoNodo = {
@@ -1193,10 +1438,13 @@ async function enviarMensaje(textoRaw) {
       etiqueta: data.etiqueta || 'Idea',
       resumenNodo: data.resumenNodo || '',
       intencion: data.intencion || 'concepto',
+      capas: capasFinales,
       consulta: mensaje,
+      respuestaBreve: resumirBloquesTexto(bloquesFinales),
+      practicaCorrecta: null,
       proveedor,
       motivoFallback: motivoFallback || null,
-      bloques: Array.isArray(data.bloques) ? data.bloques : [],
+      bloques: bloquesFinales,
       sugerencias: Array.isArray(data.sugerencias) ? data.sugerencias : [],
       pasoActivo: 0,
       practicaRespuesta: null,
@@ -1204,14 +1452,15 @@ async function enviarMensaje(textoRaw) {
     };
     state.nodos.push(nuevoNodo);
     state.nodoActivoId = nuevoId;
+    registrarTemaVisto(nuevoNodo.titulo);
   }
 
   state.modoNuevaRaiz = false;
-  els.input.placeholder =
-    'Escribe cualquier duda, comparación o variación: «¿por qué gana un trío?», «dame otro ejemplo», «¿qué pasa si cambio 3 cartas?»...';
+  els.input.placeholder = PLACEHOLDER_DEFAULT;
   state.cargando = false;
   els.btnEnviar.disabled = false;
   render(true);
+  if (debeActualizar) markBlocksAsMutated();
   els.canvas.scrollTop = 0;
 }
 
@@ -1282,6 +1531,8 @@ els.form.addEventListener('submit', (e) => {
   enviarMensaje(els.input.value);
 });
 
+els.input.addEventListener('input', ajustarAlturaInput);
+
 els.input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -1328,6 +1579,7 @@ els.btnReiniciar.addEventListener('click', () => {
   state.nextNum = 1;
   state.nodoActivoId = null;
   state.modoNuevaRaiz = false;
+  state.temasVistos = [];
   cerrarModalMapa();
   render(true);
 });
@@ -1355,13 +1607,14 @@ async function iniciar() {
   configurarResizer();
   conectarPanYZoom(els.miniMapViewport, els.miniMapStage, state.miniMap);
   conectarPanYZoom(els.fullMapViewport, els.fullMapStage, state.fullMap);
+  ajustarAlturaInput();
   renderGuiaManos();
   render(true);
   try {
     const res = await fetch('/api/estado');
     if (res.ok) {
       const json = await res.json();
-      actualizarIndicador(json.proveedor);
+      actualizarIndicador(json.proveedor, json.model);
     }
   } catch {
     actualizarIndicador('local');

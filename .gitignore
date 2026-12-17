@@ -7,3 +7,8 @@ PokerIA-*.csv
 PokerIA-*.json
 PokerIA-*.png
 PokerIA-*.html
+
+# Variables de entorno y claves API (NO subir a GitHub)
+.env
+.env.*
+!.env.example
