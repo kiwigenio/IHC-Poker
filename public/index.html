@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PokerIA — Espacio de aprendizaje</title>
+  <link rel="stylesheet" href="/estilos.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">♠</div>
+      <span class="brand-name">PokerIA</span>
+      <span class="brand-sep"></span>
+      <span class="brand-sub">Five Card Draw</span>
+    </div>
+
+    <div class="topbar-actions">
+      <span id="modo-indicador" class="status-pill" title="Motor activo">Respaldo local</span>
+      <button id="btn-guia" class="btn-outline" type="button">Guía de manos</button>
+      <button id="btn-reiniciar" class="btn-ghost" type="button" title="Limpiar nodos e iniciar de nuevo">Nuevo espacio</button>
+    </div>
+  </header>
+
+  <main id="workspace" class="workspace">
+    <!-- Panel izquierdo: Grafo evolutivo ampliable (Árbol / Mapa 2D) -->
+    <aside id="graph-panel" class="graph-panel" aria-label="Mapa de ideas exploradas">
+      <div class="graph-header">
+        <div class="graph-header-left">
+          <span class="graph-title">Recorrido</span>
+          <span id="graph-count" class="graph-count">0 nodos</span>
+        </div>
+        <button id="btn-expandir-mapa" class="btn-icon-text" type="button" title="Abrir el mapa en pantalla completa">
+          ⤢ Ampliar
+        </button>
+      </div>
+
+      <div class="graph-toolbar">
+        <div class="view-toggle" role="tablist" aria-label="Modo de visualización del recorrido">
+          <button id="tab-arbol" class="view-tab activo" type="button" role="tab" aria-selected="true">Árbol</button>
+          <button id="tab-mapa" class="view-tab" type="button" role="tab" aria-selected="false">Mapa</button>
+        </div>
+        <button id="btn-nueva-raiz-panel" class="btn-mini-pill" type="button" title="La próxima pregunta iniciará un nuevo tema independiente">
+          + Raíz
+        </button>
+      </div>
+
+      <div id="graph-legend" class="graph-legend oculto" aria-hidden="true">
+        <span class="leg-item"><i style="--dot:#0b6b50"></i>Concepto</span>
+        <span class="leg-item"><i style="--dot:#2563eb"></i>Comparación</span>
+        <span class="leg-item"><i style="--dot:#d97706"></i>Secuencia</span>
+        <span class="leg-item"><i style="--dot:#0f766e"></i>Escena</span>
+        <span class="leg-item"><i style="--dot:#7c3aed"></i>Práctica</span>
+      </div>
+
+      <!-- Contenedor de vista Árbol (Git-Graph con riel SVG) -->
+      <div id="graph-tree-view" class="graph-tree-view"></div>
+
+      <!-- Contenedor de vista Mapa 2D dentro del panel -->
+      <div id="graph-map-view" class="graph-map-view oculto">
+        <div class="map-controls">
+          <button id="btn-map-zoom-out" class="map-ctrl-btn" type="button" title="Alejar">−</button>
+          <button id="btn-map-fit" class="map-ctrl-btn" type="button" title="Ajustar al espacio">Ajustar</button>
+          <button id="btn-map-zoom-in" class="map-ctrl-btn" type="button" title="Acercar">+</button>
+        </div>
+        <div id="mini-map-viewport" class="map-viewport">
+          <div id="mini-map-stage" class="map-stage"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Divisor arrastrable para usar más espacio de pantalla -->
+    <div id="panel-resizer" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Ajustar ancho del panel de recorrido" title="Arrastra para ajustar el ancho (doble clic para restablecer)"></div>
+
+    <!-- Zona central + barra inferior -->
+    <section class="main-stage">
+      <div id="canvas" class="canvas" aria-live="polite"></div>
+
+      <footer class="input-dock">
+        <div id="context-bar" class="context-bar oculto"></div>
+        <div id="sugerencias" class="sugerencias"></div>
+        <form id="prompt-form" class="prompt-box">
+          <textarea
+            id="prompt-input"
+            rows="1"
+            placeholder="Escribe cualquier duda, comparación o variación: «¿por qué gana un trío?», «dame otro ejemplo», «¿qué pasa si cambio 3 cartas?»..."
+          ></textarea>
+          <button id="btn-enviar" class="btn-send" type="submit" aria-label="Enviar">↑</button>
+        </form>
+      </footer>
+    </section>
+  </main>
+
+  <!-- Modal pantalla completa para Mapa 2D -->
+  <div id="mapa-modal" class="mapa-modal oculto" role="dialog" aria-modal="true" aria-labelledby="mapa-modal-title">
+    <div class="mapa-modal-header">
+      <div class="mapa-modal-title-group">
+        <h2 id="mapa-modal-title">Mapa del recorrido</h2>
+        <span id="mapa-modal-count" class="graph-count">0 nodos</span>
+        <div class="graph-legend modal-legend">
+          <span class="leg-item"><i style="--dot:#0b6b50"></i>Concepto</span>
+          <span class="leg-item"><i style="--dot:#2563eb"></i>Comparación</span>
+          <span class="leg-item"><i style="--dot:#d97706"></i>Secuencia</span>
+          <span class="leg-item"><i style="--dot:#0f766e"></i>Escena</span>
+          <span class="leg-item"><i style="--dot:#7c3aed"></i>Práctica</span>
+        </div>
+      </div>
+      <div class="mapa-modal-actions">
+        <button id="btn-modal-zoom-out" class="btn-outline" type="button">−</button>
+        <button id="btn-modal-fit" class="btn-outline" type="button">Ajustar vista</button>
+        <button id="btn-modal-zoom-in" class="btn-outline" type="button">+</button>
+        <button id="btn-modal-nueva-raiz" class="btn-outline" type="button">+ Nuevo tema raíz</button>
+        <button id="btn-cerrar-mapa" class="btn-primary" type="button">Volver al lienzo</button>
+      </div>
+    </div>
+    <div id="full-map-viewport" class="map-viewport full-viewport">
+      <div id="full-map-stage" class="map-stage"></div>
+    </div>
+    <p class="mapa-hint">Arrastra el fondo para moverte · Rueda del ratón para acercar o alejar · Haz clic en un nodo para abrirlo o pulsa «⑂» para ramificar desde él.</p>
+  </div>
+
+  <!-- Modal Guía de manos -->
+  <div id="guia-backdrop" class="modal-backdrop oculto" role="dialog" aria-modal="true" aria-labelledby="guia-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="guia-title">Guía de manos</h2>
+          <p class="modal-sub">Referencia fija ordenada de la combinación más fuerte a la más básica.</p>
+        </div>
+        <button id="btn-cerrar-guia" class="btn-ghost" type="button" aria-label="Cerrar guía">✕</button>
+      </div>
+      <div id="guia-contenido" class="guia-lista"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

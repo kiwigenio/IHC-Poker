@@ -1,0 +1,9 @@
+node_modules/
+modelo/*.gguf
+modelo/*.part
+output/
+.playwright-cli/
+PokerIA-*.csv
+PokerIA-*.json
+PokerIA-*.png
+PokerIA-*.html
