@@ -2,7 +2,7 @@
 
 ## Abrir desde VS Code
 
-Abre la carpeta IMPLEMENTACION en VS Code. En la terminal integrada ejecuta `npm.cmd start` y abre [PokerIA en este equipo](http://localhost:4173). También puedes hacer doble clic en **Iniciar.cmd**. Si ya está en ejecución, abre el enlace directamente. Para detener un servidor iniciado en tu terminal pulsa Ctrl+C.
+Abre la carpeta IHC-Poker en VS Code. En una instalación nueva ejecuta `npm.cmd ci --omit=optional` una vez. En la terminal integrada ejecuta `npm.cmd start` y abre [PokerIA en este equipo](http://localhost:4173). También puedes hacer doble clic en **Iniciar.cmd**. Si ya está en ejecución, abre el enlace directamente. Para detener un servidor iniciado en tu terminal pulsa Ctrl+C.
 
 Usa Chrome o Edge de escritorio maximizado, preferentemente a pantalla completa antes de calibrar. El lienzo se ajusta a la ventana. En ventanas pequeñas el texto también se reduce. Abrir index.html con doble clic o Live Server omite el servidor de IA y los recursos locales.
 
@@ -20,29 +20,34 @@ Puedes pedir «Muéstrame una pareja» o escribir cinco cartas con sus símbolos
 
 Para repasar desde la práctica escribe «Quiero repasar el desempate». Las flechas de Poker Chat recuperan mensajes anteriores.
 
-## Registrar los puntos 3 y 4
+## Eye tracking y mapas de calor
 
-1. Antes de empezar selecciona **Evaluaciones** y escribe el nombre o seudónimo. Iniciar una sesión restablece la actividad. Solicita el consentimiento del participante.
-2. Para seguimiento ocular selecciona **Calibrar con cámara** y concede permiso a la cámara integrada. Sigue los nueve puntos. Mira los cinco siguientes sin hacer clic. Si hay problemas, revisa la luz, la cámara seleccionada y la postura antes de repetir.
-3. Para comprobar tiempos y acciones sin seguimiento ocular, selecciona **Solo tiempos y clics**.
-4. Completa ambas tareas, pulsa **Finalizar sesión** y elige una tarea en el visor. Mueve el control de tiempo o reproduce el recorrido. Elige la fuente de datos. **Arrastres** aparece si hubo movimientos válidos. El mapa de calor muestra destinos. La trayectoria une origen y destino con una recta durante los últimos cinco segundos de la vista. No reconstruye los movimientos intermedios del puntero. Las fuentes **Clics** y **Mirada estimada** se muestran por separado.
-5. Espera la confirmación de guardado. Para recuperar una sesión, abre **Evaluaciones → Ver evaluaciones guardadas**. Busca a la persona y elige **Ver recorrido**. Puedes elegir la sesión completa, una tarea o una acción. Cada intento tiene fecha y un código propio.
-6. **Guardar copia interactiva** descarga un HTML autónomo con el visor, mediciones y pantallas anonimizadas en sus campos de texto. Puedes abrirlo con doble clic, incluso sin el servidor. **Exportar** ofrece registros JSON o CSV para análisis. El JSON excluye las pantallas. **Guardar PNG** conserva el mapa en el instante elegido.
+1. Abre [PokerIA](http://localhost:4173) en Chrome o Edge. En otra laptop inicia el servidor en esa laptop y usa localhost. El acceso remoto a la cámara requiere HTTPS.
+2. Pulsa **Eye tracking**, escribe el nombre o seudónimo del participante y acepta el registro. El navegador puede mostrar los nombres de las cámaras solo después del primer permiso. Si necesitas cambiar de dispositivo, pulsa **Volver** y elige otra cámara.
+3. Elige **Calibrar con cámara**, concede permiso y comprueba el encuadre. Pulsa **Empezar calibración**. Sigue nueve puntos y luego tres puntos de comprobación sin hacer clic ni mover la cabeza. El error indica la distancia media en píxeles entre la mirada estimada y los objetivos de comprobación. Si es elevado, ajusta la iluminación y repite.
+4. Pulsa **Iniciar sesión** y utiliza PokerIA sin cambiar la posición ni el tamaño de la ventana. Si aparece **Sin señal**, centra la cara de nuevo. Para evaluar únicamente los clics, usa **Solo clics** en el formulario inicial. Esta modalidad funciona sin cámara.
+5. Pulsa **Finalizar sesión** para apagar la cámara, guardar el registro y abrir el visor. Usa **Historial** para buscar una sesión por nombre o código, abrirla o eliminarla.
 
-El historial se guarda al pulsar **Finalizar sesión**. Usa el mismo navegador, perfil, dirección y puerto. Los datos se conservan en IndexedDB. El modo privado y borrar los datos del sitio pueden hacer que se pierdan. Para retirar una evaluación, usa **Eliminar** en su fila y confirma. Si falla el guardado, descarga la copia interactiva antes de salir. El nombre aparece en el archivo y en el visor. Protege las copias descargadas.
+### Revisar la evaluación
 
-Las cámaras de los participantes no se activan al entrar. La aplicación está limitada al equipo local. Ni los mensajes ni el video se envían a un proveedor de IA. Evita incluir datos personales en las consultas. Los registros descargados son responsabilidad del equipo.
+- Elige **Sesión completa** o un tramo del recorrido. **Fundamentos** agrupa las consultas y explicaciones. **Práctica** aparece cuando se abre un ejercicio con opciones de respuesta. El estado «Respondida» indica que se eligió una opción, independientemente de su acierto.
+- Pulsa **Reproducir**, mueve la barra de tiempo o selecciona una acción a la derecha. El visor muestra la pantalla correspondiente y los puntos acumulados en ella hasta el instante elegido. Los tiempos del visor son relativos al tramo seleccionado.
+- Las sesiones nuevas con cámara permiten alternar **Mirada estimada** y **Clics**. Las sesiones anteriores mantienen las fuentes y los tiempos que se registraron. Puedes elegir mapa de calor, trayectoria de los últimos cinco segundos, puntos o solo pantalla.
+- **Guardar PNG** descarga el instante visible. **Exportar** descarga la sesión en JSON sin imágenes o los registros de puntos y acciones en CSV con tiempos desde el inicio de la sesión. **Guardar copia interactiva** descarga un HTML con las capturas, el nombre y los datos de la evaluación. Se puede abrir sin conexión y contiene información personal.
+
+WebGazer.js y MediaPipe estiman la mirada en el navegador. La aplicación descarta el video y la calibración, y no solicita el micrófono. Las sesiones se conservan en IndexedDB en ese perfil, dirección y puerto. Pueden perderse si borras los datos del sitio o usas navegación privada. Las imágenes de PokerIA pueden incluir texto de la actividad. Protege las exportaciones. El seguimiento no envía datos al servidor ni al asistente de chat.
+
+heatmap.js representa la concentración relativa de muestras por vista. El rojo indica mayor concentración. No equivale a una medida clínica ni a tiempo exacto de fijación. El JSON contiene coordenadas en píxeles de la ventana y milisegundos desde el inicio. Cada cambio del lienzo principal, guía, mapa o tamaño de ventana puede iniciar otra vista. El fondo es una captura puntual de PokerIA. Para limitar el tamaño del archivo se capturan hasta 60 vistas por sesión. Las vistas muy breves o posteriores a ese límite conservan las mediciones aunque les falte la imagen de fondo.
 
 ## Documentos y pruebas
 
 - [Análisis de la disposición y la simplicidad previo al mapa interactivo, puntos 6 y 7](docs/PokerIA_Puntos_6_y_7.pdf)
 - [Evaluación de la interfaz, puntos 1 a 4](docs/Evaluacion.md)
 - [Árbol textual con los 29 planes del informe](docs/HTA.md)
-- `npm.cmd test` ejecuta pruebas del evaluador de manos y de Poker Chat. Las pruebas vigentes `pruebas-navegador/inicio.js` y `pruebas-navegador/flujo.js` son comprobaciones técnicas para Playwright CLI y se ejecutan únicamente en un navegador aislado. Los demás recorridos corresponden a versiones previas. Estas comprobaciones no sustituyen las sesiones con participantes.
-- `public/app.js` controla la actividad y Poker Chat. `public/poker.js` calcula las manos. `public/archivo.js` mantiene el historial. `public/medicion.js` administra la sesión, la calibración, la línea temporal y los archivos. `servidor.mjs` sirve el proyecto y ejecuta el modelo local.
+- `npm.cmd run test:mirada` usa Chrome con una cámara virtual en un perfil aislado. Prueba WebGazer, calibración con entradas sintéticas, permisos, apagado de cámara, mapas, exportación e historial. Para Edge define `$env:BROWSER_CHANNEL='msedge'` en PowerShell. Verifica la precisión con participantes y cámaras físicas antes de interpretar resultados.
+- `npm.cmd test` y los recorridos anteriores corresponden a otra versión de la interfaz y del evaluador de manos.
+- `public/medicion.js` controla la sesión y la calibración. `public/sensor.js` gestiona WebGazer. `public/registro.js` registra acciones y capturas. `public/archivo.js` conserva las sesiones y `public/mapa-calor.js` genera el visor y las exportaciones.
 
 ## Instalación en otra laptop Windows x64
 
-Este equipo ya tiene instaladas las dependencias y el modelo. Para restaurarlos en otra máquina usa Node.js 22.17 o equivalente compatible y ejecuta `npm.cmd ci --omit=optional` seguido de `node modelo/instalar.mjs`. La descarga del modelo ocupa unos 397 MB. Se comprueba el SHA-256 antes de usarlo. Los binarios y el modelo quedan fuera de Git.
-
-Se usa [Qwen3 0.6B Q4_K_M](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF) mediante node-llama-cpp en CPU. El primer mensaje puede tardar en cargar. Las respuestas de este modelo pequeño pueden contener errores. Si el modelo no está operativo, el asistente se identifica como «Guía local · sin IA». La práctica continúa con las reglas programadas.
+Usa Node.js 22.17 o posterior. Ejecuta `npm.cmd ci --omit=optional` en la carpeta del proyecto y después `npm.cmd start`. Si instalaste con `--ignore-scripts`, ejecuta también `npm.cmd run postinstall` antes de iniciar el servidor. Este paso copia WebGazer, MediaPipe, heatmap.js y html2canvas a `public/vendor/` desde las dependencias instaladas. El seguimiento funciona sin claves de IA.

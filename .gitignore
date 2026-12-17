@@ -1,4 +1,6 @@
 node_modules/
+.env
+public/vendor/
 modelo/*.gguf
 modelo/*.part
 output/

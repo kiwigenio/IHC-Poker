@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "node preparar-sensor.mjs",
+    "test:mirada": "node --test pruebas-navegador/mirada.test.mjs",
     "start": "node servidor.mjs",
     "test": "node --test pruebas.mjs"
   },
@@ -13,5 +15,8 @@
     "html2canvas": "1.4.1",
     "node-llama-cpp": "3.22.4",
     "webgazer": "3.5.3"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
   }
 }

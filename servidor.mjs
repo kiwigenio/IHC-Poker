@@ -12,6 +12,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -244,5 +245,5 @@ server.listen(PORT, () => {
     prov.id === 'local'
       ? 'Respaldo local (sin API key)'
       : `${prov.id.toUpperCase()} activo (${prov.model})`;
-  console.log(`PokerIA disponible en http://localhost:${PORT} — ${detalle}`);
+  console.log(`PokerIA disponible en http://localhost:${server.address().port} — ${detalle}`);
 });

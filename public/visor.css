@@ -1,0 +1,141 @@
+/* El mismo visor se usa dentro de PokerIA y en la copia sin conexión. */
+body.portatil { margin: 0; background: #e4eeeb; min-height: 100dvh; display: grid; }
+.portatil .local, #evaluacion.informe > header { display: none; }
+#evaluacion.informe::backdrop { background: #e4eeeb; }
+#evaluacion.informe {
+  box-sizing: border-box;
+  width: min(1308px, 98vw, max(1050px, calc((100dvh - 238px) * var(--ratio, 1.78) * 1.37 + 68px)));
+  max-height: 100dvh;
+  overflow: auto;
+  margin: auto;
+  border: 0;
+  background: #fff;
+  box-shadow: none;
+  color: #142e39;
+  padding: 21px 24px 14px;
+  border-radius: 19px;
+  font: 15px/1.35 system-ui, sans-serif;
+}
+#report, #report * { box-sizing: border-box; }
+#report {
+  --verde: #096452;
+  --suave: #e5f4ed;
+  --tenue: #526772;
+  --borde: #d6e2df;
+}
+.barra-informe, .controles-tiempo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.barra-informe { flex-wrap: wrap; margin-bottom: 14px; }
+.identidad { flex: 1 1 230px; min-width: 0; overflow-wrap: anywhere; }
+#persona { display: block; font-size: 22px; letter-spacing: -.5px; }
+#guardado, #metricas, #precision { color: var(--tenue); font-size: 13px; }
+#guardado.error { color: #9f1239; }
+#report button, #report summary, #report select {
+  font: inherit;
+  font-weight: 650;
+  color: inherit;
+  white-space: nowrap;
+  background: white;
+  border: 1px solid var(--borde);
+  border-radius: 11px;
+  padding: 11px 16px;
+  cursor: pointer;
+}
+#report select { min-height: 46px; max-width: 100%; padding-right: 8px; }
+#report #vista, #report #fuente { width: 178px; }
+#report #visualizacion { width: 158px; }
+#report button:hover, #report select:hover, #report summary:hover {
+  background: var(--suave);
+  border-color: #a2cbbf;
+}
+#report #copia { background: var(--verde); color: white; border-color: var(--verde); }
+#report #copia:hover { background: #074e42; }
+#report #cerrar-informe { border: 0; color: var(--verde); }
+#report #nueva-eval {
+  background: var(--suave);
+  color: var(--verde);
+  border-color: #abd1c5;
+  margin-left: auto;
+}
+#exportar { position: relative; }
+#exportar summary { font-size: 15px; }
+#exportar > div {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  top: calc(100% + 5px);
+  background: white;
+  box-shadow: 0 8px 32px #152f3924;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: 5px;
+}
+#exportar button { display: block; width: 100%; text-align: left; border: 0; }
+.recorrido {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 2.72fr) minmax(265px, 1fr);
+  gap: 20px;
+}
+#plano {
+  position: relative;
+  aspect-ratio: var(--ratio, 1.78);
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px #dce6e3;
+  background: #f6f9f8;
+  overflow: hidden;
+}
+#calor, #fondo { position: absolute !important; inset: 0; width: 100%; height: 100%; }
+#calor canvas { width: 100%; height: 100%; }
+.controles-tiempo { margin: 8px 0; gap: 15px; }
+#tiempo { flex: 1; min-width: 50px; accent-color: var(--verde); cursor: pointer; margin: 0; }
+#instante { min-width: 6em; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#reproducir { min-width: 132px; }
+.resumen {
+  min-width: 0;
+  height: 0;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-bottom: 9%;
+}
+#tarea { font-size: 17px; }
+#balance { background: #ecf5fb; color: #28445a; border-radius: 13px; padding: 9px 11px; }
+#escena { overflow-wrap: anywhere; }
+#acciones { overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+#acciones button {
+  width: 100%;
+  border: none;
+  display: grid;
+  grid-template-columns: 5.6ch 1fr;
+  gap: 7px;
+  align-items: center;
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#acciones time { color: var(--verde); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; }
+#acciones button[aria-current] { background: var(--suave); color: var(--verde); }
+#precision { font-size: 14px; }
+@media (max-height: 760px), (max-width: 1100px) {
+  #evaluacion.informe { padding: 12px 17px; font-size: 14px; }
+  .barra-informe { margin-bottom: 10px; gap: 8px; }
+  #report button, #report select, #report summary { padding: 9px 13px; min-height: 38px; }
+  .recorrido { gap: 14px; }
+}
+@media (max-width: 850px) {
+  .recorrido { grid-template-columns: minmax(0,1fr); }
+  .resumen { height: auto; padding: 0; }
+  #acciones { max-height: 260px; }
+  .identidad { flex-basis: 100%; }
+  #report #nueva-eval { margin-left: 0; }
+  .controles-tiempo { gap: 6px; }
+  #reproducir, #instante { min-width: 0; }
+  #instante { font-size: 14px; }
+}

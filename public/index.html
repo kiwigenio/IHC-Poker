@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PokerIA — Espacio de aprendizaje</title>
   <link rel="stylesheet" href="/estilos.css" />
+  <link rel="stylesheet" href="/medicion.css" />
+  <link rel="stylesheet" href="/visor.css" />
 </head>
 <body>
   <header class="topbar">
@@ -17,6 +19,12 @@
 
     <div class="topbar-actions">
       <span id="modo-indicador" class="status-pill" title="Motor activo">Respaldo local</span>
+      <button id="lab" class="btn-primary" type="button">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+        <span>Eye tracking</span>
+      </button>
       <button id="btn-guia" class="btn-outline" type="button">Guía de manos</button>
       <button id="btn-reiniciar" class="btn-ghost" type="button" title="Limpiar nodos e iniciar de nuevo">Nuevo espacio</button>
     </div>
@@ -133,6 +141,104 @@
     </div>
   </div>
 
+  <button id="fin-modal" class="btn-primary" hidden type="button">Finalizar sesión</button>
+  <dialog id="evaluacion" aria-labelledby="eval-titulo" data-html2canvas-ignore>
+    <header>
+      <h2 id="eval-titulo">Seguimiento ocular</h2>
+      <button id="abort" class="btn-ghost" type="button" aria-label="Cerrar y cancelar">Cerrar ×</button>
+    </header>
+    <section id="config">
+      <form id="registro">
+        <label for="participant">Nombre o seudónimo</label>
+        <input id="participant" required maxlength="80" pattern=".*\S.*" autocomplete="off" placeholder="Ej. Participante 01" />
+        <label for="camara">Cámara</label>
+        <select id="camara"><option value="">Predeterminada de la laptop</option></select>
+        <p>WebGazer estima dónde miras. El video se procesa en esta laptop y se descarta. No se usa el micrófono.</p>
+        <label class="consentimiento">
+          <input type="checkbox" id="consent" required />
+          Acepto guardar en este navegador mi nombre, las acciones, los clics, las estimaciones de mirada si uso cámara y capturas de PokerIA con el contenido visible.
+        </label>
+        <div class="eval-acciones">
+          <button class="btn-primary" id="cam" type="submit">Calibrar con cámara</button>
+          <button class="btn-outline" id="without" type="submit">Solo clics</button>
+        </div>
+      </form>
+      <p role="alert" id="camCode"></p>
+      <h3 id="titulo-historial">Sesiones guardadas</h3>
+      <input id="filtrar-nombre" type="search" hidden placeholder="Buscar por nombre o código" aria-label="Buscar por nombre o código" />
+      <div id="historial"></div>
+      <button class="btn-primary" id="desde-historial" hidden>Nueva evaluación</button>
+    </section>
+    <section id="testing" hidden>
+      <video id="preview" muted autoplay playsinline hidden></video>
+      <p role="status" id="checkState"></p>
+      <div class="eval-acciones">
+        <button class="btn-primary" id="begin" hidden>Empezar calibración</button>
+        <button class="btn-primary" id="grabar" hidden>Iniciar sesión</button>
+        <button class="btn-outline" id="repetir" hidden>Repetir calibración</button>
+        <button class="btn-outline" id="volver">Volver</button>
+      </div>
+    </section>
+    <section id="calibracion" hidden>
+      <p id="paso" role="status"></p>
+      <div class="target" aria-hidden="true"></div>
+    </section>
+    <section id="report" hidden>
+      <div class="barra-informe">
+        <div class="identidad">
+          <strong id="persona"></strong>
+          <div id="guardado" role="status"></div>
+        </div>
+        <button id="inicio-eval" class="local">Historial</button>
+        <button id="copia" class="local">Guardar copia interactiva</button>
+        <details id="exportar">
+          <summary>Exportar</summary>
+          <div>
+            <button id="json">Sesión JSON</button>
+            <button id="csv">Puntos CSV</button>
+            <button id="csv-acciones">Acciones CSV</button>
+          </div>
+        </details>
+        <button id="cerrar-informe" class="local">Cerrar</button>
+      </div>
+      <div class="barra-informe filtros">
+        <select id="vista" aria-label="Tarea o sesión completa"></select>
+        <select id="fuente" aria-label="Fuente de datos"></select>
+        <select id="visualizacion" aria-label="Visualización">
+          <option value="calor">Mapa de calor</option>
+          <option value="ruta">Trayectoria</option>
+          <option value="puntos">Puntos</option>
+          <option value="pantalla">Solo pantalla</option>
+        </select>
+        <button id="png">Guardar PNG</button>
+        <button id="nueva-eval" class="local">Nueva evaluación</button>
+      </div>
+      <div class="recorrido">
+        <div class="reproductor">
+          <div id="plano">
+            <img id="fondo" alt="Pantalla de PokerIA en el instante seleccionado" />
+            <div id="calor"></div>
+          </div>
+          <div class="controles-tiempo">
+            <button id="reproducir">▶ Reproducir</button>
+            <input id="tiempo" type="range" min="0" step="1" aria-label="Tiempo del recorrido" />
+            <output id="instante" for="tiempo"></output>
+          </div>
+          <div id="metricas"></div>
+        </div>
+        <aside class="resumen">
+          <strong id="tarea"></strong>
+          <div id="balance"></div>
+          <strong id="escena"></strong>
+          <div id="acciones" aria-label="Acciones de la evaluación"></div>
+          <div id="precision"></div>
+        </aside>
+      </div>
+    </section>
+  </dialog>
+  <script defer src="/vendor/heatmap.min.js"></script>
+  <script defer src="/vendor/html2canvas.min.js"></script>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/medicion.js"></script>
 </body>
 </html>
